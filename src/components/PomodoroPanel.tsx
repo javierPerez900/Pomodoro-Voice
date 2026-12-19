@@ -1,15 +1,14 @@
 import React from "react";
 
 interface PomodoroPanelProps {
-  config: { 
-    focusTime: number; 
-    breakTime: number; 
-    maxCycles: number; 
+  config: {
+    focusTime: number;
+    breakTime: number;
+    maxCycles: number;
     longBreakTime: number;
   };
   minutes: number;
   seconds: number;
-  // timeLeft: number;
   isRunning: boolean;
   isFocusTime: boolean;
   startPomodoro: () => void;
@@ -30,8 +29,7 @@ export function PomodoroPanel({
   resetPomodoro,
   cycle,
 }: PomodoroPanelProps) {
-
-  const formatTime = (minutes: number, seconds: number,) => {
+  const formatTime = (minutes: number, seconds: number) => {
     return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
   };
 
@@ -50,23 +48,32 @@ export function PomodoroPanel({
       estadoColor = "text-cyan-700 bg-cyan-100 border-cyan-300";
     }
   }
-  
+
   return (
     <div className="bg-blue-50 rounded-xl p-16 shadow-inner flex flex-col items-center">
       <p className="text-md text-blue-500 mb-2">
         Ciclo: {cycle} / {config.maxCycles}
       </p>
-      <p className={`text-lg font-semibold mb-2 flex items-center gap-2
-  ${isRunning && isFocusTime ? "text-sky-700 bg-sky-100 px-2 py-1 rounded" : "text-sky-600"}`}>
-        Tiempo de trabajo: {config.focusTime} minuto{config.focusTime === 1 ? "" : "s"}
+      <p
+        className={`text-lg font-semibold mb-2 flex items-center gap-2
+  ${isRunning && isFocusTime ? "text-sky-700 bg-sky-100 px-2 py-1 rounded" : "text-sky-600"}`}
+      >
+        Tiempo de trabajo: {config.focusTime} minuto
+        {config.focusTime === 1 ? "" : "s"}
       </p>
-      <p className={`text-lg font-semibold mb-2 flex items-center gap-2
-  ${isRunning && !isFocusTime && cycle < config.maxCycles ? "text-cyan-700 bg-cyan-100 px-2 py-1 rounded" : "text-cyan-600"}`}>
-        Tiempo de descanso: {config.breakTime} minuto{config.breakTime === 1 ? "" : "s"}
+      <p
+        className={`text-lg font-semibold mb-2 flex items-center gap-2
+  ${isRunning && !isFocusTime && cycle < config.maxCycles ? "text-cyan-700 bg-cyan-100 px-2 py-1 rounded" : "text-cyan-600"}`}
+      >
+        Tiempo de descanso: {config.breakTime} minuto
+        {config.breakTime === 1 ? "" : "s"}
       </p>
-      <p className={`text-lg font-semibold mb-2 flex items-center gap-2
-  ${isRunning && !isFocusTime && cycle === config.maxCycles ? "text-purple-700 bg-purple-100 px-2 py-1 rounded" : "text-purple-600"}`}>
-        Descanso largo: {config.longBreakTime} minuto{config.longBreakTime === 1 ? "" : "s"}
+      <p
+        className={`text-lg font-semibold mb-2 flex items-center gap-2
+  ${isRunning && !isFocusTime && cycle === config.maxCycles ? "text-purple-700 bg-purple-100 px-2 py-1 rounded" : "text-purple-600"}`}
+      >
+        Descanso largo: {config.longBreakTime} minuto
+        {config.longBreakTime === 1 ? "" : "s"}
       </p>
       {/* Reloj circular */}
       <div className="flex justify-center items-center mt-6 mb-1">
@@ -79,7 +86,9 @@ export function PomodoroPanel({
       </div>
       {/* Estado actual debajo del reloj */}
       {isRunning && (
-        <div className={`mt-0 mb-3 text-sm font-bold px-4 py-1 rounded-full border ${estadoColor} shadow-sm transition-all`}>
+        <div
+          className={`mt-0 mb-3 text-sm font-bold px-4 py-1 rounded-full border ${estadoColor} shadow-sm transition-all`}
+        >
           {estado}
         </div>
       )}
@@ -100,8 +109,8 @@ export function PomodoroPanel({
           </button>
         )}
         <button
-            onClick={resetPomodoro}
-            className="bg-yellow-400 hover:bg-yellow-600 text-white font-semibold p-1 rounded w-24 shadow text-sm mt-2"
+          onClick={resetPomodoro}
+          className="bg-yellow-400 hover:bg-yellow-600 text-white font-semibold p-1 rounded w-24 shadow text-sm mt-2"
         >
           Reiniciar
         </button>

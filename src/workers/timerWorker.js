@@ -1,4 +1,3 @@
-// Precise timer worker basado en timestamps (endTime).
 // Recibe durations en segundos.
 
 let timerId = null;

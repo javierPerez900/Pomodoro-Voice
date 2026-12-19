@@ -5,6 +5,7 @@ export const POMODORO_STATUS = Object.freeze({
   ESCUCHANDO: "Escuchando...",
   TEXTO_CAPTURADO: (texto: string) => `Texto capturado: "${texto}"`,
   PROCESANDO_IA: "Procesando con IA...",
+  REINTENTANDO: "La respuesta de la IA no fue válida. Reintentando...",
   MODELO_NO_LISTO: "El modelo aún no está listo.",
   CONFIGURANDO: "Configurando Pomodoro...",
   CONFIGURADO: "¡Pomodoro configurado! Presiona iniciar para comenzar.",

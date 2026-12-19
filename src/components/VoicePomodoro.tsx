@@ -5,13 +5,21 @@ import {
   processTextWithWebLLM,
   loadModel,
 } from "../utils/processTextWithWebLLM";
-import { configurePomodoro } from "../utils/pomodoroConfig";
+import { processTextWithGroq } from "../utils/processTextWithGroq";
+
+import {
+  configurePomodoro,
+  isValidMinutes,
+  isValidCycles,
+} from "../utils/pomodoroConfig";
 import { POMODORO_STATUS } from "../constants/pomodoroStatus";
 import { ManualConfig } from "./ManualConfig";
 import { IAConfig } from "./IAConfig";
 import { PomodoroPanel } from "./PomodoroPanel";
 import { usePomodoroState } from "../hooks/usePomodoroState";
 import { StatusPanel } from "./StatusPanel";
+
+const MAX_AI_ATTEMPTS = 2;
 
 const workEndSound =
   typeof window !== "undefined"
@@ -31,11 +39,11 @@ export default function VoicePomodoro() {
   const pomodoro = usePomodoroState();
   const workerRef = useRef<Worker | null>(null);
   const advancePhaseRef = useRef<(() => void) | null>(null);
+  // Evita lanzar dos descargas del modelo local a la vez
+  const isLoadingModelRef = useRef(false);
 
   // Funciones del web worker
   const startTimer = (duration: number) => {
-    // duration en segundos
-    // Setear timeLeft inmediatamente para la UI
     pomodoro.setTimeLeft(duration);
 
     workerRef.current?.postMessage({
@@ -127,7 +135,7 @@ export default function VoicePomodoro() {
   useEffect(() => {
     // Crear el worker
     workerRef.current = new Worker(
-      new URL("../workers/timerWorker.js", import.meta.url)
+      new URL("../workers/timerWorker.js", import.meta.url),
     );
 
     // Configurar los listeners
@@ -136,7 +144,6 @@ export default function VoicePomodoro() {
 
       switch (type) {
         case "TICK":
-          // payload.timeLeft en segundos (entero)
           pomodoro.setTimeLeft(payload.timeLeft);
           break;
         case "EXPIRED":
@@ -166,22 +173,35 @@ export default function VoicePomodoro() {
     pomodoro.setIsFocusTime(true);
     pomodoro.setNextPhase("");
 
-    if (pomodoro.isIAUsed && !pomodoro.model) {
-      //Carga el modelo IA
-      pomodoro.setStatus(POMODORO_STATUS.CARGANDO_IA);
+    if (
+      pomodoro.isIAUsed &&
+      pomodoro.aiProvider === "local" &&
+      !pomodoro.model &&
+      !isLoadingModelRef.current
+    ) {
       const initializeModel = async () => {
-        const loadedModel = await loadModel(
-          pomodoro.setProgress,
-          pomodoro.setProgressEnd
-        );
-        pomodoro.setStatus(POMODORO_STATUS.INICIAL);
-        pomodoro.setModel(loadedModel);
+        try {
+          const loadedModel = await loadModel(
+            pomodoro.setProgress,
+            pomodoro.setProgressEnd,
+          );
+          pomodoro.setModel(loadedModel);
+          pomodoro.setStatus(POMODORO_STATUS.INICIAL);
+        } catch (error) {
+          pomodoro.setStatus(
+            error instanceof Error
+              ? POMODORO_STATUS.ERROR(error.message)
+              : POMODORO_STATUS.ERROR_DESCONOCIDO,
+          );
+        } finally {
+          isLoadingModelRef.current = false;
+        }
       };
       initializeModel();
     } else {
       pomodoro.setStatus(POMODORO_STATUS.INICIAL);
     }
-  }, [pomodoro.isIAUsed]);
+  }, [pomodoro.isIAUsed, pomodoro.aiProvider]);
 
   const handleVoiceCommand = async () => {
     try {
@@ -201,23 +221,43 @@ export default function VoicePomodoro() {
 
       pomodoro.setStatus(POMODORO_STATUS.PROCESANDO_IA);
 
-      if (!pomodoro.model) {
+      const model = pomodoro.model;
+      if (pomodoro.aiProvider === "local" && !model) {
         pomodoro.setStatus(POMODORO_STATUS.MODELO_NO_LISTO);
         return;
       }
-      const webLLMResponse = await processTextWithWebLLM(
-        voiceText,
-        pomodoro.model
-      );
-      const {
-        // explanation: explanationResponse,
-        config: configResponse,
-      } = webLLMResponse;
+
+      // Pide la configuración a la IA y la valida. Si falla (JSON inválido o
+      // valores incorrectos), reintenta con el mismo texto, sin volver a grabar.
+      let pomodoroConfig: ReturnType<typeof configurePomodoro> | null = null;
+      let lastError: unknown = null;
+
+      for (let attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
+        try {
+          if (attempt > 1) {
+            pomodoro.setStatus(POMODORO_STATUS.REINTENTANDO);
+          }
+
+          const { config: configResponse, explanation } =
+            pomodoro.aiProvider === "groq"
+              ? await processTextWithGroq(voiceText)
+              : await processTextWithWebLLM(voiceText, model!);
+
+          pomodoroConfig = configurePomodoro(configResponse);
+          pomodoro.setExplanation(explanation);
+          break; // Configuración válida, salimos del bucle
+        } catch (error) {
+          lastError = error;
+          console.warn(`Intento ${attempt} de la IA falló:`, error);
+        }
+      }
+
+      // Si ningún intento fue válido, se muestra el último error
+      if (!pomodoroConfig) {
+        throw lastError;
+      }
 
       pomodoro.setStatus(POMODORO_STATUS.CONFIGURANDO);
-
-      // pomodoro.setExplanation(explanationResponse);
-      const pomodoroConfig = configurePomodoro(configResponse);
       pomodoro.setConfig(pomodoroConfig);
 
       // Configurar el timer inicial con el tiempo de trabajo
@@ -229,7 +269,7 @@ export default function VoicePomodoro() {
       pomodoro.setStatus(
         error instanceof Error
           ? POMODORO_STATUS.ERROR(error.message)
-          : POMODORO_STATUS.ERROR_DESCONOCIDO
+          : POMODORO_STATUS.ERROR_DESCONOCIDO,
       );
     }
   };
@@ -245,8 +285,8 @@ export default function VoicePomodoro() {
       const duration = pomodoro.isFocusTime
         ? pomodoro.config.focusTime * 60
         : pomodoro.cycle === pomodoro.config.maxCycles
-        ? pomodoro.config.longBreakTime * 60
-        : pomodoro.config.breakTime * 60;
+          ? pomodoro.config.longBreakTime * 60
+          : pomodoro.config.breakTime * 60;
 
       startTimer(duration);
       pomodoro.setStatus(POMODORO_STATUS.INICIADO);
@@ -272,6 +312,15 @@ export default function VoicePomodoro() {
   };
 
   const setManualConfig = () => {
+    if (
+      !isValidMinutes(pomodoro.manualFocusTime) ||
+      !isValidMinutes(pomodoro.manualBreakTime) ||
+      !isValidCycles(pomodoro.manualMaxCycles) ||
+      !isValidMinutes(pomodoro.manualLongBreakTime)
+    ) {
+      return;
+    }
+
     // Cambiar estado del Pomodoro
     pomodoro.setCycle(1);
     pomodoro.setIsFocusTime(true);
@@ -327,10 +376,15 @@ export default function VoicePomodoro() {
             />
           )}
 
-          {pomodoro.isIAUsed && pomodoro.progressEnd && (
+          {pomodoro.isIAUsed && (
             <IAConfig
               handleVoiceCommand={handleVoiceCommand}
               setisIAUsed={pomodoro.setisIAUsed}
+              aiProvider={pomodoro.aiProvider}
+              setAiProvider={pomodoro.setAiProvider}
+              isReady={
+                pomodoro.aiProvider === "groq" || Boolean(pomodoro.model)
+              }
             />
           )}
 
@@ -339,7 +393,7 @@ export default function VoicePomodoro() {
             textoCapturated={pomodoro.textCapturated}
             config={pomodoro.config}
             status={pomodoro.status}
-            isIAUsed={pomodoro.isIAUsed}
+            isIAUsed={pomodoro.isIAUsed && pomodoro.aiProvider === "local"}
             progressEnd={pomodoro.progressEnd}
             progress={pomodoro.progress}
           />

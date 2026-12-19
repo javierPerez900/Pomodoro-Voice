@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { MLCEngine } from "@mlc-ai/web-llm";
 
+export type AIProvider = "local" | "groq";
+
 export function usePomodoroState() {
   const [status, setStatus] = useState<string>("");
   const [progress, setProgress] = useState<string>("");
@@ -23,6 +25,7 @@ export function usePomodoroState() {
   const [manualLongBreakTime, setManualLongBreakTime] = useState<number>(15); // Descanso largo en minutos
   const [cycle, setCycle] = useState<number>(1); // Ciclo actual
   const [isIAUsed, setisIAUsed] = useState<boolean>(false);
+  const [aiProvider, setAiProvider] = useState<AIProvider>("groq");
   const [explanation, setExplanation] = useState<string>("");
 
   return {
@@ -58,6 +61,8 @@ export function usePomodoroState() {
     setCycle,
     isIAUsed,
     setisIAUsed,
+    aiProvider,
+    setAiProvider,
     explanation,
     setExplanation,
   };
